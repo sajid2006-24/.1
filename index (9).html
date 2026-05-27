@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Inbox Sales Closer BD v4</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'monospace'],
+        },
+        colors: {
+          brand: { 50:'#eef2ff', 100:'#e0e7ff', 500:'#6366f1', 600:'#4f46e5', 700:'#4338ca', 800:'#3730a3' },
+        },
+      }
+    }
+  }
+</script>
+<style>
+  body { font-family: 'Inter', system-ui, sans-serif; }
+  textarea { resize: vertical; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .animate-fade-up { animation: fadeUp 0.35s ease-out; }
+  .spin { animation: spin 0.8s linear infinite; }
+  .reply-text { white-space: pre-wrap; word-break: break-word; line-height: 1.9; }
+  .left-bar { border-left: 3px solid; }
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+    transition: transform 0.28s cubic-bezier(0.34,1.4,0.64,1); pointer-events: none; z-index: 50;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+  .badge { display:inline-flex; align-items:center; gap:4px; padding:2px 10px; border-radius:999px; font-size:11px; font-weight:700; }
+  .chip-btn { transition: all 0.15s; }
+  .chip-btn:hover { border-color:#4f46e5; color:#4f46e5; background:#eef2ff; }
+  .chip-btn:active { transform: scale(0.96); }
+  .copy-btn { transition: all 0.15s; }
+  .copy-btn:hover { border-color:#4f46e5; color:#4f46e5; background:#eef2ff; }
+  .copy-btn:active { transform: scale(0.97); }
+  .copy-btn.copied { border-color:#059669; color:#059669; background:#ecfdf5; }
+  .score-bar { height:6px; border-radius:3px; overflow:hidden; background:#e5e7eb; }
+  .score-fill { height:100%; border-radius:3px; transition:width 0.7s cubic-bezier(0.4,0,0.2,1); }
+  .step-card { background:rgba(255,255,255,0.65); border:1px solid rgba(0,0,0,0.08); border-radius:10px; }
+  .fsm-node { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:6px; font-size:11px; font-weight:700; border:1.5px solid; }
+  .fsm-arrow { color:#9ca3af; font-size:12px; margin:0 2px; }
+  .trace-row { font-family:'JetBrains Mono',monospace; font-size:10px; line-height:1.6; }
+  .conflict-row { border-left:2px solid #f87171; padding-left:8px; }
+  .tone-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:8px; font-size:11px; font-weight:700; }
+  details summary { cursor:pointer; list-style:none; }
+  details summary::-webkit-details-marker { display:none; }
+  details[open] .chevron { transform: rotate(180deg); }
+  .chevron { transition: transform 0.2s; display:inline-block; }
+  .dim-label { font-family:'JetBrains Mono',monospace; font-size:10px; }
+</style>
+</head>
+<body class="bg-slate-50 min-h-screen text-gray-900">
+
+<div class="max-w-lg mx-auto px-4 pb-20">
+
+  <!-- HEADER -->
+  <div class="pt-7 pb-5">
+    <div class="flex items-center justify-between mb-1">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-lg" style="background:linear-gradient(135deg,#4f46e5,#7c3aed)">💬</div>
+        <div>
+          <div class="text-base font-black tracking-tight text-gray-900">Inbox <span class="text-indigo-600">Sales Closer</span> BD</div>
+          <div class="text-xs text-gray-400 font-medium">Entity-Safe · FSM · Scorer · Conflict Resolver · Tone · Orchestrator</div>
+        </div>
+      </div>
+      <span class="text-xs font-black text-white px-3 py-1 rounded-full" style="background:linear-gradient(135deg,#4f46e5,#7c3aed)">v4.0</span>
+    </div>
+  </div>
+
+  <!-- INPUT CARD -->
+  <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-3">
+    <div class="flex items-center gap-2 mb-3">
+      <div class="w-1.5 h-1.5 rounded-full bg-indigo-500"></div>
+      <span class="text-xs font-bold uppercase tracking-widest text-gray-400">Customer Message</span>
+    </div>
+
+    <textarea
+      id="msgInput"
+      rows="5"
+      class="w-full bg-slate-50 border border-gray-200 rounded-xl px-4 py-3 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition"
+      placeholder="Paste the customer message here...&#10;&#10;Works with Bangla, English, or mixed messages."
+    ></textarea>
+
+    <div class="flex items-center justify-between mt-2 mb-4">
+      <span id="charCount" class="text-xs text-gray-400 font-mono font-medium">0 chars</span>
+      <span class="text-xs text-gray-400">
+        <kbd class="bg-gray-100 text-gray-500 rounded px-1.5 py-0.5 text-xs font-mono">Ctrl</kbd>+<kbd class="bg-gray-100 text-gray-500 rounded px-1.5 py-0.5 text-xs font-mono">Enter</kbd> to analyze
+      </span>
+    </div>
+
+    <div class="mb-4">
+      <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Try a sample</div>
+      <div class="flex flex-wrap gap-2">
+        <button class="chip-btn text-xs font-semibold text-gray-600 bg-slate-50 border border-gray-200 rounded-lg px-3 py-1.5 cursor-pointer" onclick="loadSample(0)">📦 Available?</button>
+        <button class="chip-btn text-xs font-semibold text-gray-600 bg-slate-50 border border-gray-200 rounded-lg px-3 py-1.5 cursor-pointer" onclick="loadSample(1)">💰 Price koto?</button>
+        <button class="chip-btn text-xs font-semibold text-gray-600 bg-slate-50 border border-gray-200 rounded-lg px-3 py-1.5 cursor-pointer" onclick="loadSample(2)">🛒 Order + COD</button>
+        <button class="chip-btn text-xs font-semibold text-gray-600 bg-slate-50 border border-gray-200 rounded-lg px-3 py-1.5 cursor-pointer" onclick="loadSample(3)">📏 Size M fit?</button>
+        <button class="chip-btn text-xs font-semibold text-gray-600 bg-slate-50 border border-gray-200 rounded-lg px-3 py-1.5 cursor-pointer" onclick="loadSample(4)">🚚 Delivery time</button>
+        <button class="chip-btn text-xs font-semibold text-gray-600 bg-slate-50 border border-gray-200 rounded-lg px-3 py-1.5 cursor-pointer" onclick="loadSample(5)">💸 Last price?</button>
+        <button class="chip-btn text-xs font-semibold text-gray-600 bg-slate-50 border border-gray-200 rounded-lg px-3 py-1.5 cursor-pointer" onclick="loadSample(6)">⚠️ Complaint</button>
+      </div>
+    </div>
+
+    <button
+      id="generateBtn"
+      onclick="handleGenerate()"
+      class="w-full flex items-center justify-center gap-2 text-white font-bold text-sm py-3.5 rounded-xl shadow-md transition-all"
+      style="background:linear-gradient(135deg,#4f46e5,#7c3aed); box-shadow:0 4px 18px rgba(79,70,229,0.38);"
+      onmouseover="this.style.transform='translateY(-1px)'; this.style.boxShadow='0 8px 28px rgba(79,70,229,0.45)'"
+      onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 18px rgba(79,70,229,0.38)'"
+    >
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+      Analyze &amp; Close Sale
+    </button>
+  </div>
+
+  <!-- OUTPUT SECTION -->
+  <div id="outputSection" class="hidden animate-fade-up">
+
+    <!-- ── ENGINE TRACE (v3 exclusive) ── -->
+    <div class="flex items-center gap-3 my-4">
+      <div class="flex-1 h-px bg-gray-200"></div>
+      <span class="text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">v3 Engine Trace</span>
+      <div class="flex-1 h-px bg-gray-200"></div>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden mb-3">
+
+      <!-- FSM State Path -->
+      <div class="px-5 pt-5 pb-4 border-b border-gray-100">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="w-1.5 h-1.5 rounded-full bg-violet-500"></div>
+          <span class="text-xs font-bold uppercase tracking-widest text-gray-400">State Machine Path</span>
+        </div>
+        <div id="fsmPath" class="flex flex-wrap items-center gap-1 text-xs"></div>
+        <div id="fsmActiveState" class="mt-3 text-xs font-medium text-gray-500"></div>
+      </div>
+
+      <!-- Score Dimensions -->
+      <div class="px-5 py-4 border-b border-gray-100">
+        <details>
+          <summary class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
+              <span class="text-xs font-bold uppercase tracking-widest text-gray-400">Score Dimensions</span>
+            </div>
+            <svg class="chevron w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </summary>
+          <div id="scoreDims" class="mt-3 grid gap-2.5"></div>
+        </details>
+      </div>
+
+      <!-- Conflict Resolver -->
+      <div class="px-5 py-4 border-b border-gray-100">
+        <details>
+          <summary class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-1.5 h-1.5 rounded-full bg-rose-500"></div>
+              <span class="text-xs font-bold uppercase tracking-widest text-gray-400">Conflict Resolver</span>
+              <span id="conflictCount" class="text-xs font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded-full"></span>
+            </div>
+            <svg class="chevron w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </summary>
+          <div id="conflictLog" class="mt-3 grid gap-2"></div>
+        </details>
+      </div>
+
+      <!-- Orchestration Log -->
+      <div class="px-5 py-4 border-b border-gray-100">
+        <details>
+          <summary class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-1.5 h-1.5 rounded-full bg-indigo-500"></div>
+              <span class="text-xs font-bold uppercase tracking-widest text-gray-400">Orchestration Log</span>
+              <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">OutputDirective</span>
+            </div>
+            <svg class="chevron w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </summary>
+          <div id="orchLog" class="mt-3 grid gap-1.5"></div>
+          <div class="mt-3 bg-indigo-50 rounded-xl border border-indigo-100 px-3 py-2.5">
+            <div class="text-xs font-bold text-indigo-600 mb-2 uppercase tracking-wider">Final OutputDirective</div>
+            <div id="directiveSummary" class="font-mono text-xs text-indigo-800 leading-relaxed whitespace-pre-wrap"></div>
+          </div>
+        </details>
+      </div>
+
+      <!-- Tone Controller -->
+      <div class="px-5 py-4">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
+          <span class="text-xs font-bold uppercase tracking-widest text-gray-400">Tone Controller</span>
+        </div>
+        <div class="flex flex-wrap gap-2 mb-2.5" id="tonePills"></div>
+        <div id="toneReason" class="text-xs text-gray-500 font-medium leading-relaxed bg-slate-50 rounded-lg px-3 py-2 mb-2.5"></div>
+        <div id="toneDiff" class="grid grid-cols-2 gap-2"></div>
+      </div>
+    </div>
+
+    <!-- ── SECTION 1: ORDER SUMMARY ── -->
+    <div class="flex items-center gap-3 my-4">
+      <div class="flex-1 h-px bg-gray-200"></div>
+      <span class="text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">Section 1 — Order Summary</span>
+      <div class="flex-1 h-px bg-gray-200"></div>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-3">
+      <div class="flex items-center justify-between pb-4 mb-4 border-b border-gray-100">
+        <span id="orderId" class="font-mono text-xs text-gray-400 font-medium">#BD-0000-000</span>
+        <span id="statusPill" class="badge text-xs"></span>
+      </div>
+
+      <div class="grid gap-2.5" id="fieldsGrid">
+        <div class="flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+          <div class="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-base flex-shrink-0 mt-0.5">🛍️</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-0.5">Product Detected</div>
+            <div id="outProduct" class="text-sm font-semibold text-gray-800">—</div>
+            <div id="productSignals" class="flex flex-wrap gap-1.5 mt-1.5"></div>
+          </div>
+        </div>
+
+        <div id="colorField" class="hidden flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+          <div class="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center text-base flex-shrink-0 mt-0.5">🎨</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-0.5">Color / Variant</div>
+            <div id="outColor" class="text-sm font-semibold text-gray-800">—</div>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+          <div class="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-base flex-shrink-0 mt-0.5">🔢</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-0.5">Quantity</div>
+            <div id="outQty" class="text-sm font-semibold text-gray-800">—</div>
+          </div>
+        </div>
+
+        <div id="sizeField" class="hidden flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+          <div class="w-8 h-8 rounded-lg bg-fuchsia-50 flex items-center justify-center text-base flex-shrink-0 mt-0.5">📏</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-0.5">Size</div>
+            <div id="outSize" class="text-sm font-semibold text-gray-800">—</div>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+          <div class="w-8 h-8 rounded-lg bg-teal-50 flex items-center justify-center text-base flex-shrink-0 mt-0.5">💳</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-0.5">Payment Method</div>
+            <div id="outPayment" class="text-sm font-semibold text-gray-800">—</div>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+          <div class="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center text-base flex-shrink-0 mt-0.5">🎯</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Detected Intents</div>
+            <div id="outIntent" class="flex flex-wrap gap-1.5"></div>
+            <div class="score-bar mt-2.5"><div class="score-fill" id="confBar" style="width:0%;background:linear-gradient(90deg,#6366f1,#8b5cf6)"></div></div>
+            <div id="confLabel" class="text-xs text-gray-400 font-medium mt-1"></div>
+          </div>
+        </div>
+
+        <div id="hesitationField" class="hidden flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+          <div class="w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center text-base flex-shrink-0 mt-0.5">🚧</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Hesitation Signals</div>
+            <div id="outHesitation" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <div id="locationField" class="hidden flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+          <div class="w-8 h-8 rounded-lg bg-green-50 flex items-center justify-center text-base flex-shrink-0 mt-0.5">📍</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-0.5">Location Hint</div>
+            <div id="outLocation" class="text-sm font-semibold text-gray-800">—</div>
+          </div>
+        </div>
+      </div>
+
+      <button id="copyOrderBtn" onclick="copyOrder()" class="copy-btn mt-4 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-600">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        Copy Order Summary
+      </button>
+    </div>
+
+    <!-- ── SECTION 2: BEHAVIOR MAP + NEXT ACTION ── -->
+    <div class="flex items-center gap-3 my-4">
+      <div class="flex-1 h-px bg-gray-200"></div>
+      <span class="text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">Section 2 — Behavior Map</span>
+      <div class="flex-1 h-px bg-gray-200"></div>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-3">
+      <!-- Behavior Profile Pills -->
+      <div class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2.5 flex items-center gap-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 inline-block"></span>Behavior Profile
+      </div>
+      <div id="behaviorPills" class="flex flex-wrap gap-2 mb-5"></div>
+
+      <!-- Stage block -->
+      <div class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2.5 flex items-center gap-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 inline-block"></span>Customer Stage
+      </div>
+      <div id="stageBlock" class="flex items-center gap-3 rounded-xl p-4 border mb-5">
+        <div id="stageIcon" class="text-3xl leading-none flex-shrink-0">—</div>
+        <div>
+          <div id="stageLabel" class="text-base font-black leading-tight">—</div>
+          <div id="stageDesc" class="text-xs font-medium opacity-75 mt-0.5">—</div>
+        </div>
+      </div>
+
+      <!-- Next Action -->
+      <div class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2.5 flex items-center gap-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 inline-block"></span>Recommended Next Action
+      </div>
+      <div id="actionCard" class="rounded-xl border p-4">
+        <div class="flex items-center gap-2 mb-2">
+          <span id="actionHeaderEmoji" class="text-lg">⚡</span>
+          <span id="actionHeaderLabel" class="text-xs font-bold uppercase tracking-wider"></span>
+        </div>
+        <div id="actionTitle" class="text-sm font-bold text-gray-800 mb-3 leading-snug">—</div>
+        <div id="actionSteps" class="grid gap-2"></div>
+      </div>
+    </div>
+
+    <!-- ── SECTION 3: TONE-ADJUSTED REPLY ── -->
+    <div class="flex items-center gap-3 my-4">
+      <div class="flex-1 h-px bg-gray-200"></div>
+      <span class="text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">Section 3 — Tone-Adjusted Reply</span>
+      <div class="flex-1 h-px bg-gray-200"></div>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-3">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <div class="w-1.5 h-1.5 rounded-full bg-indigo-500"></div>
+          <span class="text-xs font-bold uppercase tracking-widest text-gray-400">Ready to send</span>
+        </div>
+        <span id="replyToneBadge" class="text-xs font-bold px-2.5 py-1 rounded-full"></span>
+      </div>
+
+      <div id="replyAccent" class="relative bg-slate-50 rounded-xl border border-gray-200 pl-5 pr-4 py-4 left-bar border-indigo-400">
+        <div id="outReply" class="reply-text text-sm text-gray-800 font-medium">—</div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <button id="copyReplyBtn" onclick="copyReply()" class="copy-btn col-span-2 flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-600">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          Copy Reply
+        </button>
+      </div>
+
+      <button onclick="handleReset()" class="mt-2 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-gray-300 text-sm font-semibold text-gray-400 hover:border-red-400 hover:text-red-500 hover:bg-red-50 hover:border-solid transition-all">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        Reset — New Message
+      </button>
+    </div>
+
+  </div>
+
+  <div class="text-center text-xs text-gray-400 font-medium py-4">Built for Bangladesh social commerce sellers · 100% browser-based · v4 Entity-Safe Engine</div>
+</div>
+
+<div id="toast" class="bg-gray-900 text-white text-xs font-semibold px-5 py-2.5 rounded-xl shadow-xl">—</div>
+
+<script>
+// ╔══════════════════════════════════════════════════════════════╗
+//   INBOX SALES CLOSER BD — v3 DECISION ENGINE
+//   Architecture: FSM + Scoring + Conflict Resolver + Tone Controller
+// ╚══════════════════════════════════════════════════════════════╝
+
+// ───────────────────────────────────────────────────────────────
+//  SAMPLES
+// ───────────────────────────────────────────────────────────────
+const SAMPLES = [
+  "Eta available ase?",
+  "Price koto? COD ase?",
+  "1 ta nibo, address dibo, COD confirm?",
+  "Size M fit hobe ami 5'8 75kg",
+  "Dhaka delivery koto din lagbe?",
+  "Last price koto? Kom hobe na? Best price den",
+  "Order diyeছিলাম, product noshto ache, return chai",
+];
+
+const loadSample = (i) => {
+  const el = document.getElementById('msgInput');
+  el.value = SAMPLES[i];
+  updateCharCount(SAMPLES[i].length);
+  el.focus();
+};
+
+const updateCharCount = (n) => {
+  document.getElementById('charCount').textContent = n + ' char' + (n !== 1 ? 's' : '');
+};
+document.getElementById('msgInput').addEventListener('input', e => updateCharCount(e.target.value.length));
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 1: SIGNAL EXTRACTION
+// ───────────────────────────────────────────────────────────────
+
+const INTENT_META = {
+  price:        { label: '💰 Price',        color: '#92400e', bg: '#fef3c7' },
+  availability: { label: '📦 Availability', color: '#1e40af', bg: '#dbeafe' },
+  order:        { label: '🛒 Order',         color: '#065f46', bg: '#d1fae5' },
+  size:         { label: '📏 Size',          color: '#5b21b6', bg: '#ede9fe' },
+  delivery:     { label: '🚚 Delivery',      color: '#0e7490', bg: '#cffafe' },
+  complaint:    { label: '⚠️ Complaint',     color: '#991b1b', bg: '#fee2e2' },
+  negotiation:  { label: '💸 Negotiation',   color: '#78350f', bg: '#fef3c7' },
+  trust_check:  { label: '🔍 Trust Check',   color: '#4c1d95', bg: '#ede9fe' },
+  unknown:      { label: '💬 General',       color: '#374151', bg: '#f3f4f6' },
+};
+
+const HESITATION_META = {
+  price_hesitation: { label: '💸 Price Hesitation', desc: 'Wants discount or lower price',    color: '#92400e', bg: '#fef3c7' },
+  trust_issue:      { label: '🔍 Trust Issue',       desc: 'Questioning quality/authenticity', color: '#5b21b6', bg: '#ede9fe' },
+  risk_hesitation:  { label: '🔄 Risk Hesitation',   desc: 'Worried about returns/exchange',   color: '#0e7490', bg: '#cffafe' },
+  urgency_block:    { label: '⏳ No Urgency',         desc: 'Not feeling any time pressure',    color: '#374151', bg: '#f3f4f6' },
+};
+
+const detectIntents = (message) => {
+  const t = message.toLowerCase();
+  const intents = [];
+
+  if (/price|dam|daam|koto|cost|rate|মূল্য|দাম|৳/.test(t))          intents.push('price');
+  if (/available|ase\?|stock|ache|আছে|pabo|পাবো|hold|reserve/.test(t)) intents.push('availability');
+  if (/\bnibo\b|\bkinbo\b|order|নেব|নিব|অর্ডার|confirm|book|buy/.test(t)) intents.push('order');
+  if (/size|fit|measurement|boro|choto|tight|loose|সাইজ/.test(t))       intents.push('size');
+  if (/delivery|koto din|kotodin|কতো দিন|কত দিন|কতদিন|ডেলিভারি|kobe pabo|pathaben|shipping/.test(t)) intents.push('delivery');
+  if (/problem|noshto|vul|complain|issue|valo na|hoy nai|delay|wrong|missing|return|ফেরত/.test(t)) intents.push('complaint');
+  if (/last price|kom hobe|discount|negotiate|কমবে|best price|best rate/.test(t)) intents.push('negotiation');
+  if (/valo\?|quality\?|original\?|genuine|asol|আসল|ভালো\?|real\?|trusted/.test(t)) intents.push('trust_check');
+
+  return intents.length ? intents : ['unknown'];
+};
+
+const detectHesitation = (message) => {
+  const t = message.toLowerCase();
+  const result = [];
+  if (/last price|kom hobe|discount|negotiate|কমবে|best price/.test(t))  result.push('price_hesitation');
+  if (/valo\?|quality\?|original\?|genuine|asol|আসল|ভালো\?|real\?/.test(t)) result.push('trust_issue');
+  if (/return|refund|exchange|change korte|ফেরত/.test(t))                 result.push('risk_hesitation');
+  if (/dekhbo|dekhi|bhabi|chinta|sure na|sure noi|jani na/.test(t))       result.push('urgency_block');
+  return result;
+};
+
+const PRODUCTS = [
+  { kw:['panjabi','পাঞ্জাবি'],            label:'Panjabi' },
+  { kw:['shirt','শার্ট'],                 label:'Shirt' },
+  { kw:['t-shirt','tshirt','টিশার্ট'],    label:'T-Shirt' },
+  { kw:['polo'],                           label:'Polo Shirt' },
+  { kw:['fatua','ফতুয়া'],                 label:'Fatua' },
+  { kw:['kurta','কুর্তা'],                label:'Kurta' },
+  { kw:['saree','sharee','শাড়ি'],         label:'Saree' },
+  { kw:['salwar','সালোয়ার'],              label:'Salwar Kameez' },
+  { kw:['lehenga','লেহেঙ্গা'],            label:'Lehenga' },
+  { kw:['tops','top'],                     label:'Tops' },
+  { kw:['dress'],                          label:'Dress' },
+  { kw:['jacket','জ্যাকেট'],              label:'Jacket' },
+  { kw:['hoodie'],                         label:'Hoodie' },
+  { kw:['jeans','জিন্স'],                 label:'Jeans' },
+  { kw:['trouser','pant','প্যান্ট'],       label:'Trouser / Pant' },
+  { kw:['shorts'],                         label:'Shorts' },
+  { kw:['sneaker','sneakers'],             label:'Sneakers' },
+  { kw:['shoe','shoes','জুতা','juta'],     label:'Shoes' },
+  { kw:['sandal','স্যান্ডেল'],            label:'Sandals' },
+  { kw:['loafer'],                         label:'Loafers' },
+  { kw:['bag','ব্যাগ'],                   label:'Bag' },
+  { kw:['backpack'],                       label:'Backpack' },
+  { kw:['wallet','ওয়ালেট'],              label:'Wallet' },
+  { kw:['watch','ঘড়ি','ghori'],           label:'Watch' },
+  { kw:['cap','hat','ক্যাপ'],             label:'Cap / Hat' },
+  { kw:['belt','বেল্ট'],                  label:'Belt' },
+  { kw:['sunglasses','sunglass'],          label:'Sunglasses' },
+  { kw:['perfume','পারফিউম'],             label:'Perfume' },
+];
+
+const COLORS = ['red','blue','navy','green','black','white','grey','gray','pink','yellow','brown','maroon','olive','cream','beige','orange','purple','golden','silver','cyan','violet','indigo'];
+
+// ── v4: ENTITY-SAFE EXTRACTION ───────────────────────────────
+// Pure intent phrases that must NEVER be treated as products
+const PURE_INTENT_PATTERNS = /^(price|dam|daam|koto|cost|rate|delivery|koto din|kotodin|available|cod|ase\?|ache\?|discount|size ki|size chart|return|refund|complaint|problem|last price|best price|কতো|দাম|ডেলিভারি|মূল্য)/i;
+
+// Structured product reference patterns (safe entity signals)
+const PRODUCT_REFERENCE_PATTERNS = [
+  /\b(ei|এই|oi|ওই)\s+(product|item|ta|টা|hoodie|shirt|panjabi|jeans|bag|watch|shoes|jacket)/i,
+  /\b(product|item)\s*(ta|টা|ti|টি)\b/i,
+  /\bthis (product|item|one)\b/i,
+];
+
+const extractProduct = (text) => {
+  const t = text.toLowerCase();
+  const detectedColor = COLORS.find(c => t.includes(c)) || null;
+
+  // Check for known product keywords — ONLY explicit product nouns count
+  // Use word-boundary matching for ASCII keywords to prevent substrings like "address" → "dress"
+  for (const p of PRODUCTS) {
+    for (const kw of p.kw) {
+      const isAscii = /^[a-zA-Z0-9\-]+$/.test(kw);
+      const matched = isAscii
+        ? new RegExp('(?<![a-zA-Z])' + kw.replace(/-/g, '\\-') + '(?![a-zA-Z])', 'i').test(t)
+        : t.includes(kw);
+      if (matched) {
+        return { label: p.label, color: detectedColor, signals: detectedColor ? [kw, detectedColor] : [kw], entityExists: true };
+      }
+    }
+  }
+
+  // Check structured product reference patterns
+  for (const pat of PRODUCT_REFERENCE_PATTERNS) {
+    if (pat.test(text)) {
+      return { label: 'Referenced product', color: detectedColor, signals: ['reference'], entityExists: true };
+    }
+  }
+
+  // v4 ENTITY GATE: No product keyword found → entity does NOT exist
+  // Do NOT fall back to extracting random words as product names
+  return { label: null, color: detectedColor, signals: [], entityExists: false };
+};
+
+const BN = {'০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9'};
+const WN = { one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10, ekta:1,duita:2,tinta:3,charta:4,pachta:5, ek:1,dui:2,tin:3,char:4,pach:5 };
+
+const extractQuantity = (text) => {
+  let t = text;
+  for (const [b, e] of Object.entries(BN)) t = t.split(b).join(e);
+  const pm = t.match(/(\d+)\s*(?:ta|ti|টা|টি|pcs?|pieces?|set)/i);
+  if (pm) return parseInt(pm[1]);
+  for (const [w, n] of Object.entries(WN)) { if (new RegExp('\\b' + w + '\\b', 'i').test(t)) return n; }
+  const nm = t.match(/\b([1-9]\d?)\b/);
+  return nm ? parseInt(nm[1]) : 1;
+};
+
+const extractSize = (text) => {
+  const sm = text.match(/\b(XXS|XS|S|M|L|XL|XXL|XXXL|2XL|3XL)\b/i);
+  if (sm) return sm[1].toUpperCase();
+  const nm = text.match(/\b(3[2-9]|4[0-7])\b/);
+  return nm ? nm[1] : null;
+};
+
+const detectPayment = (text) => {
+  const t = text.toLowerCase();
+  if (/\bcod\b|cash[\s-]?on[\s-]?delivery/.test(t)) return 'COD (Cash on Delivery)';
+  if (/bkash|b-kash|বিকাশ/.test(t))                 return 'bKash';
+  if (/nagad|নগদ/.test(t))                           return 'Nagad';
+  if (/rocket|রকেট/.test(t))                         return 'Rocket';
+  if (/card|visa|mastercard/.test(t))                return 'Card / Online';
+  return 'COD (Default)';
+};
+
+const LOCS = ['dhaka','chittagong','sylhet','rajshahi','khulna','barishal','mymensingh','comilla','narayanganj','gazipur','rangpur','bogura','cumilla','jessore','noakhali','tangail'];
+const detectLocation = (text) => {
+  const f = LOCS.find(l => text.toLowerCase().includes(l));
+  return f ? f.charAt(0).toUpperCase() + f.slice(1) : null;
+};
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 2: SCORING ENGINE
+//  Produces a multi-dimensional ScoreCard (each 0–100)
+// ───────────────────────────────────────────────────────────────
+
+/*
+  Dimensions:
+  • purchase_intent  — how close to buying (high = close the sale)
+  • friction         — resistance / hesitation (high = address objections first)
+  • urgency          — time sensitivity (high = act now)
+  • trust_deficit    — trust gap (high = build credibility first)
+  • complexity       — how many signals / ambiguity (high = careful routing)
+*/
+
+const computeScores = (intents, hesitations, text, entityExists) => {
+  const t = text.toLowerCase();
+
+  // PURCHASE INTENT
+  let pi = 0;
+  if (intents.includes('order'))        pi += 40;
+  if (intents.includes('availability')) pi += 15;
+  if (intents.includes('price'))        pi += 12;
+  if (intents.includes('delivery'))     pi += 10;
+  if (intents.includes('size'))         pi += 8;
+  if (/lagbe|nibo|confirm|address|phone|নাম্বার|কনফার্ম/.test(t)) pi += 20;
+  if (/cod|cash/.test(t))              pi += 8;
+  pi = Math.min(100, pi);
+
+  // FRICTION (hesitation + negative signals)
+  let fr = 0;
+  if (hesitations.includes('price_hesitation')) fr += 30;
+  if (hesitations.includes('trust_issue'))      fr += 28;
+  if (hesitations.includes('risk_hesitation'))  fr += 22;
+  if (hesitations.includes('urgency_block'))    fr += 18;
+  if (intents.includes('complaint'))            fr += 35;
+  if (intents.includes('negotiation'))          fr += 20;
+  fr = Math.min(100, fr);
+
+  // URGENCY
+  let urg = 20; // baseline
+  if (/aajke|ajke|ekhon|now|today|urgent|fast|jaldi|shigghir/.test(t)) urg += 35;
+  if (intents.includes('order') && intents.includes('delivery'))        urg += 20;
+  if (/same.?day|tonight|kal/.test(t))                                  urg += 15;
+  if (hesitations.includes('urgency_block'))                            urg -= 20;
+  urg = Math.min(100, Math.max(0, urg));
+
+  // TRUST DEFICIT
+  let td = 10; // baseline — social commerce has some inherent trust gap
+  if (hesitations.includes('trust_issue'))                             td += 40;
+  if (intents.includes('trust_check'))                                 td += 30;
+  if (/fake|original\?|real\?|trusted|asol\?/.test(t))                td += 20;
+  if (hesitations.includes('risk_hesitation'))                         td += 15;
+  td = Math.min(100, td);
+
+  // COMPLEXITY
+  const uniqueSignals = new Set([...intents, ...hesitations]).size;
+  let cx = Math.min(100, uniqueSignals * 14);
+  if (intents.includes('complaint') && intents.includes('order'))     cx += 20;
+  cx = Math.min(100, cx);
+
+  // CONFIDENCE (overall detection quality)
+  // v4: Entity-absent messages are capped at 40% confidence — no entity = no order certainty
+  const WEIGHTS = { order:30, delivery:20, price:18, size:15, availability:12, complaint:5, negotiation:8, trust_check:6, unknown:0 };
+  const realIntents = intents.filter(i => i !== 'unknown');
+  let raw = realIntents.reduce((s, i) => s + (WEIGHTS[i] || 0), 0);
+  if (realIntents.length >= 2) raw += 10;
+  if (realIntents.length >= 3) raw += 8;
+  const maxPossible = 113;
+  let confidence = Math.min(98, Math.max(50, 50 + Math.round((Math.max(0, raw) / maxPossible) * 48)));
+  // v4 ENTITY GATE: cap confidence when no entity exists
+  if (!entityExists) confidence = Math.min(40, confidence);
+
+  return { purchase_intent: pi, friction: fr, urgency: urg, trust_deficit: td, complexity: cx, confidence };
+};
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 3: STATE MACHINE (FSM)
+//  States + Transitions with guards → active state + trace log
+// ───────────────────────────────────────────────────────────────
+
+const FSM_STATES = {
+  IDLE: {
+    label: 'IDLE', desc: 'No input yet', emoji: '⚪',
+    stageBg:'#f9fafb', stageBorder:'#e5e7eb', stageColor:'#374151',
+    acBg:'#f9fafb', acBorder:'#d1d5db', acColor:'#6b7280',
+    nodeColor:'#e5e7eb', nodeText:'#6b7280',
+  },
+  COMPLAINT: {
+    label: 'COMPLAINT', desc: 'Needs fast resolution — respond with empathy', emoji: '⚠️',
+    stageBg:'#fef2f2', stageBorder:'#fecaca', stageColor:'#7f1d1d',
+    acBg:'#fef2f2', acBorder:'#fca5a5', acColor:'#dc2626',
+    nodeColor:'#fecaca', nodeText:'#991b1b',
+  },
+  NEGOTIATING: {
+    label: 'NEGOTIATING', desc: 'Price objection active — hold value, offer social proof', emoji: '💸',
+    stageBg:'#fffbeb', stageBorder:'#fcd34d', stageColor:'#78350f',
+    acBg:'#fffbeb', acBorder:'#fde68a', acColor:'#b45309',
+    nodeColor:'#fde68a', nodeText:'#78350f',
+  },
+  TRUST_BUILDING: {
+    label: 'TRUST_BUILDING', desc: 'Trust gap detected — show credibility before pushing', emoji: '🔍',
+    stageBg:'#faf5ff', stageBorder:'#e9d5ff', stageColor:'#4c1d95',
+    acBg:'#faf5ff', acBorder:'#d8b4fe', acColor:'#7c3aed',
+    nodeColor:'#e9d5ff', nodeText:'#5b21b6',
+  },
+  SIZE_ISSUE: {
+    label: 'SIZE_ISSUE', desc: 'Needs size guidance before ordering', emoji: '📏',
+    stageBg:'#faf5ff', stageBorder:'#e9d5ff', stageColor:'#4c1d95',
+    acBg:'#faf5ff', acBorder:'#d8b4fe', acColor:'#7c3aed',
+    nodeColor:'#d8b4fe', nodeText:'#5b21b6',
+  },
+  READY: {
+    label: 'READY', desc: 'Customer is about to confirm — close NOW', emoji: '🔥',
+    stageBg:'#fff7ed', stageBorder:'#fed7aa', stageColor:'#9a3412',
+    acBg:'#fff7ed', acBorder:'#fdba74', acColor:'#ea580c',
+    nodeColor:'#fed7aa', nodeText:'#9a3412',
+  },
+  HIGH_INTENT: {
+    label: 'HIGH_INTENT', desc: 'Strong buy signals — one push to convert', emoji: '🟢',
+    stageBg:'#ecfdf5', stageBorder:'#a7f3d0', stageColor:'#065f46',
+    acBg:'#ecfdf5', acBorder:'#6ee7b7', acColor:'#059669',
+    nodeColor:'#a7f3d0', nodeText:'#065f46',
+  },
+  CURIOUS: {
+    label: 'CURIOUS', desc: 'Exploring — educate, create desire, soft close', emoji: '🟡',
+    stageBg:'#fefce8', stageBorder:'#fde68a', stageColor:'#713f12',
+    acBg:'#fefce8', acBorder:'#fcd34d', acColor:'#d97706',
+    nodeColor:'#fde68a', nodeText:'#713f12',
+  },
+  CHECKING: {
+    label: 'CHECKING', desc: 'Needs confirmation before committing', emoji: '🟠',
+    stageBg:'#fff7ed', stageBorder:'#fed7aa', stageColor:'#7c2d12',
+    acBg:'#fff7ed', acBorder:'#fdba74', acColor:'#ea580c',
+    nodeColor:'#fed7aa', nodeText:'#7c2d12',
+  },
+  DELIVERY_INQUIRY: {
+    label: 'DELIVERY_INQUIRY', desc: 'Answer fast — then push to confirm order', emoji: '🚚',
+    stageBg:'#ecfeff', stageBorder:'#a5f3fc', stageColor:'#164e63',
+    acBg:'#ecfeff', acBorder:'#67e8f9', acColor:'#0891b2',
+    nodeColor:'#a5f3fc', nodeText:'#164e63',
+  },
+  UNKNOWN: {
+    label: 'UNKNOWN', desc: 'Gather more info before pushing to close', emoji: '⚪',
+    stageBg:'#f9fafb', stageBorder:'#e5e7eb', stageColor:'#374151',
+    acBg:'#f9fafb', acBorder:'#d1d5db', acColor:'#6b7280',
+    nodeColor:'#e5e7eb', nodeText:'#6b7280',
+  },
+};
+
+/*
+  FSM Transitions: ordered list, first matching guard wins.
+  Each rule: { from, to, guard(signals), reason }
+  signals = { intents, hesitations, scoreCard, text }
+*/
+const FSM_TRANSITIONS = [
+  {
+    to: 'COMPLAINT',
+    priority: 1,
+    guard: (s) => s.intents.includes('complaint'),
+    reason: 'Complaint signal always routes here (safety rule P1)',
+  },
+  {
+    to: 'TRUST_BUILDING',
+    priority: 2,
+    guard: (s) => s.scoreCard.trust_deficit >= 50 && !s.intents.includes('complaint'),
+    reason: 'High trust_deficit — credibility must be established before closing',
+  },
+  {
+    to: 'NEGOTIATING',
+    priority: 3,
+    // v4: entity must exist — price negotiation implies a real product
+    guard: (s) => s.entityExists && (s.intents.includes('negotiation') || s.hesitations.includes('price_hesitation')),
+    reason: 'Active price negotiation — hold value, don\'t fold (entity required)',
+  },
+  {
+    to: 'SIZE_ISSUE',
+    priority: 4,
+    // v4: entity must exist — size question only meaningful with a real product
+    guard: (s) => s.entityExists && s.intents.includes('size') && !s.intents.includes('complaint'),
+    reason: 'Size intent detected — resolve fit blocker before order push (entity required)',
+  },
+  {
+    to: 'READY',
+    priority: 5,
+    // v4: entity must exist — cannot close an order without a product
+    guard: (s) => s.entityExists && s.scoreCard.purchase_intent >= 65 && /lagbe|nibo|confirm|address|phone|নাম্বার|কনফার্ম/.test(s.text.toLowerCase()),
+    reason: 'purchase_intent ≥ 65 + order keywords + entity → READY',
+  },
+  {
+    to: 'HIGH_INTENT',
+    priority: 6,
+    // v4: entity must exist — high intent without a product is just inquiry
+    guard: (s) => s.entityExists && s.scoreCard.purchase_intent >= 45 && s.scoreCard.friction < 40,
+    reason: 'purchase_intent ≥ 45 AND friction < 40 AND entity → HIGH_INTENT',
+  },
+  {
+    to: 'DELIVERY_INQUIRY',
+    priority: 7,
+    guard: (s) => s.intents.includes('delivery') && !s.intents.includes('order'),
+    reason: 'Delivery-only signal — answer then close',
+  },
+  {
+    to: 'CHECKING',
+    priority: 8,
+    guard: (s) => s.intents.includes('availability'),
+    reason: 'Availability check — confirm stock + scarcity nudge',
+  },
+  {
+    to: 'CURIOUS',
+    priority: 9,
+    guard: (s) => s.intents.includes('price') && s.scoreCard.purchase_intent < 45,
+    reason: 'Price inquiry with low purchase_intent → CURIOUS exploration',
+  },
+  {
+    to: 'UNKNOWN',
+    priority: 10,
+    guard: () => true,
+    reason: 'No strong signal matched — default UNKNOWN state',
+  },
+];
+
+const runFSM = (signals) => {
+  const transitionLog = [];
+  let activeState = 'UNKNOWN';
+
+  transitionLog.push({ step: 'IDLE', note: 'Engine started, evaluating transitions...' });
+
+  for (const rule of FSM_TRANSITIONS) {
+    const matches = rule.guard(signals);
+    transitionLog.push({
+      step: rule.to,
+      matched: matches,
+      priority: rule.priority,
+      note: rule.reason,
+    });
+    if (matches) {
+      activeState = rule.to;
+      break;
+    }
+  }
+
+  return { state: activeState, transitionLog };
+};
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 4: CONFLICT RESOLVER
+//  Detects signal conflicts, resolves them, and produces a log
+// ───────────────────────────────────────────────────────────────
+
+/*
+  A "conflict" is when two signals suggest different response strategies.
+  The resolver picks a winner and explains why.
+*/
+const CONFLICT_RULES = [
+  {
+    id: 'COMPLAINT_VS_ORDER',
+    detect: (s) => s.intents.includes('complaint') && s.intents.includes('order'),
+    winner: 'COMPLAINT',
+    loser: 'ORDER',
+    reason: 'Complaint overrides order intent — never push a close before resolving a problem',
+  },
+  {
+    id: 'NEGOTIATION_VS_CLOSE',
+    detect: (s) => (s.intents.includes('negotiation') || s.hesitations.includes('price_hesitation')) && s.scoreCard.purchase_intent >= 50,
+    winner: 'NEGOTIATION',
+    loser: 'CLOSE',
+    reason: 'Active price objection must be resolved before closing — pushing too soon causes drop-off',
+  },
+  {
+    id: 'TRUST_VS_URGENCY',
+    detect: (s) => s.scoreCard.trust_deficit >= 50 && s.scoreCard.urgency >= 50,
+    winner: 'TRUST_BUILDING',
+    loser: 'URGENCY_PUSH',
+    reason: 'Urgency tactics backfire on low-trust customers — build credibility first',
+  },
+  {
+    id: 'SIZE_VS_READY',
+    detect: (s) => s.intents.includes('size') && s.scoreCard.purchase_intent >= 55,
+    winner: 'SIZE_RESOLUTION',
+    loser: 'IMMEDIATE_CLOSE',
+    reason: 'Size blocker exists — forcing close before resolving size concern causes cancellations',
+  },
+  {
+    id: 'PRICE_VS_AVAILABILITY',
+    detect: (s) => s.intents.includes('price') && s.intents.includes('availability'),
+    winner: 'PRICE_FIRST',
+    loser: 'STOCK_ONLY',
+    reason: 'Price is the primary concern — confirm price before availability; avoids wasted confirmation',
+  },
+  {
+    id: 'MULTI_HESITATION',
+    detect: (s) => s.hesitations.length >= 2,
+    winner: 'ADDRESS_ALL_HESITATIONS',
+    loser: 'SINGLE_OBJECTION_HANDLING',
+    reason: 'Multiple hesitations detected — must address all, not just one, or buyer abandons',
+  },
+];
+
+const resolveConflicts = (signals) => {
+  const detected = [];
+  for (const rule of CONFLICT_RULES) {
+    if (rule.detect(signals)) {
+      detected.push({ id: rule.id, winner: rule.winner, loser: rule.loser, reason: rule.reason });
+    }
+  }
+  return detected;
+};
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 5: BEHAVIOR MAPPER
+//  ScoreCard + ActiveState → BehaviorProfile
+// ───────────────────────────────────────────────────────────────
+
+/*
+  BehaviorProfile controls WHAT the reply does (strategy),
+  ToneProfile (Module 6) controls HOW it sounds.
+*/
+const BEHAVIOR_MAP = {
+  COMPLAINT:        { primaryGoal:'RESOLVE',           ctaIntensity:'NONE',  scarcity:false, socialProof:false, guarantee:true,  valueJustify:false, sizeHelp:false, deliveryInfo:false },
+  TRUST_BUILDING:   { primaryGoal:'BUILD_CREDIBILITY', ctaIntensity:'SOFT',  scarcity:false, socialProof:true,  guarantee:true,  valueJustify:true,  sizeHelp:false, deliveryInfo:false },
+  NEGOTIATING:      { primaryGoal:'HOLD_VALUE',        ctaIntensity:'SOFT',  scarcity:true,  socialProof:true,  guarantee:false, valueJustify:true,  sizeHelp:false, deliveryInfo:false },
+  SIZE_ISSUE:       { primaryGoal:'INFORM',            ctaIntensity:'SOFT',  scarcity:false, socialProof:false, guarantee:true,  valueJustify:false, sizeHelp:true,  deliveryInfo:false },
+  READY:            { primaryGoal:'CLOSE',             ctaIntensity:'HARD',  scarcity:true,  socialProof:false, guarantee:false, valueJustify:false, sizeHelp:false, deliveryInfo:false },
+  HIGH_INTENT:      { primaryGoal:'CLOSE',             ctaIntensity:'HARD',  scarcity:true,  socialProof:false, guarantee:false, valueJustify:false, sizeHelp:false, deliveryInfo:true  },
+  DELIVERY_INQUIRY: { primaryGoal:'INFORM_THEN_CLOSE', ctaIntensity:'MEDIUM',scarcity:true,  socialProof:false, guarantee:false, valueJustify:false, sizeHelp:false, deliveryInfo:true  },
+  CHECKING:         { primaryGoal:'CONFIRM_THEN_CLOSE',ctaIntensity:'MEDIUM',scarcity:true,  socialProof:false, guarantee:false, valueJustify:false, sizeHelp:false, deliveryInfo:false },
+  CURIOUS:          { primaryGoal:'NURTURE',           ctaIntensity:'SOFT',  scarcity:true,  socialProof:true,  guarantee:false, valueJustify:true,  sizeHelp:false, deliveryInfo:false },
+  UNKNOWN:          { primaryGoal:'QUALIFY',           ctaIntensity:'NONE',  scarcity:false, socialProof:false, guarantee:false, valueJustify:false, sizeHelp:false, deliveryInfo:false },
+};
+
+const BEHAVIOR_PILL_META = {
+  primaryGoal: {
+    RESOLVE:            { label:'🆘 Resolve First',     color:'#991b1b', bg:'#fee2e2' },
+    BUILD_CREDIBILITY:  { label:'🏆 Build Trust',        color:'#4c1d95', bg:'#ede9fe' },
+    HOLD_VALUE:         { label:'🛡️ Hold Value',         color:'#78350f', bg:'#fef3c7' },
+    INFORM:             { label:'📋 Inform',             color:'#0e7490', bg:'#cffafe' },
+    CLOSE:              { label:'🔥 Hard Close',         color:'#9a3412', bg:'#fff7ed' },
+    INFORM_THEN_CLOSE:  { label:'🚚 Inform → Close',     color:'#164e63', bg:'#ecfeff' },
+    CONFIRM_THEN_CLOSE: { label:'✅ Confirm → Close',    color:'#065f46', bg:'#d1fae5' },
+    NURTURE:            { label:'🌱 Nurture',            color:'#713f12', bg:'#fefce8' },
+    QUALIFY:            { label:'🔎 Qualify',            color:'#374151', bg:'#f3f4f6' },
+  },
+  ctaIntensity: {
+    HARD:   { label:'⚡ Hard CTA',   color:'#9a3412', bg:'#fff7ed' },
+    MEDIUM: { label:'📣 Medium CTA', color:'#065f46', bg:'#ecfdf5' },
+    SOFT:   { label:'🌿 Soft CTA',   color:'#1e40af', bg:'#dbeafe' },
+    NONE:   { label:'🤲 No CTA',     color:'#374151', bg:'#f3f4f6' },
+  },
+};
+
+const getBehaviorProfile = (activeState) => BEHAVIOR_MAP[activeState] || BEHAVIOR_MAP.UNKNOWN;
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 6: TONE CONTROLLER
+//  The missing layer — controls HOW the reply sounds
+// ───────────────────────────────────────────────────────────────
+
+/*
+  Tone is NOT derived from stage alone.
+  It is computed from: friction × trust_deficit × purchase_intent × state.
+
+  Tone Profiles:
+  • WARM_CASUAL      — low stakes, exploring customer
+  • EMPATHETIC_DEEP  — complaint or high friction + high trust_deficit
+  • ASSERTIVE_VALUE  — price negotiation (hold price, justify value)
+  • URGENT_CLOSE     — high intent, low friction, close NOW
+  • INFORMATIVE_GUIDE— size/delivery question, factual tone
+  • TRUST_ANCHOR     — trust gap, needs proof + credibility language
+  • RECOVERY_CARE    — complaint resolved, re-open relationship
+
+  Each tone controls:
+  • greeting style
+  • emoji density (HIGH / MEDIUM / LOW)
+  • sentence length (SHORT / MEDIUM / LONG)
+  • formality (FORMAL / CASUAL / WARM)
+  • cta style (DIRECT / SOFT / QUESTION / NONE)
+  • scarcity language (TRUE / FALSE)
+*/
+
+const TONE_PROFILES = {
+  EMPATHETIC_DEEP: {
+    name: 'Empathetic & Calm',
+    emoji: '🤝',
+    emojiDensity: 'LOW',
+    formality: 'WARM',
+    ctaStyle: 'NONE',
+    useScarcity: false,
+    greeting: 'Assalamu Alaikum 🙏',
+    color: '#dc2626', bg: '#fef2f2',
+    desc: 'Calm, caring language. No pushiness. Lead with empathy, then solve.',
+  },
+  ASSERTIVE_VALUE: {
+    name: 'Assertive Value Hold',
+    emoji: '🛡️',
+    emojiDensity: 'MEDIUM',
+    formality: 'CASUAL',
+    ctaStyle: 'SOFT',
+    useScarcity: false,
+    greeting: 'Assalamu Alaikum! 😊',
+    color: '#b45309', bg: '#fffbeb',
+    desc: 'Confidently holds price. Justifies value. No generic urgency — value-contextual scarcity only.',
+  },
+  URGENT_CLOSE: {
+    name: 'Urgent Close',
+    emoji: '🔥',
+    emojiDensity: 'HIGH',
+    formality: 'CASUAL',
+    ctaStyle: 'DIRECT',
+    useScarcity: true,
+    greeting: 'Assalamu Alaikum! 😊',
+    color: '#9a3412', bg: '#fff7ed',
+    desc: 'High energy, action-oriented. Short sentences. Multiple CTAs. Scarcity driven.',
+  },
+  INFORMATIVE_GUIDE: {
+    name: 'Informative Guide',
+    emoji: '📋',
+    emojiDensity: 'MEDIUM',
+    formality: 'CASUAL',
+    ctaStyle: 'SOFT',
+    useScarcity: false,
+    greeting: 'Assalamu Alaikum! 😊',
+    color: '#0e7490', bg: '#ecfeff',
+    desc: 'Clear, factual, structured. Answers questions first, then soft close.',
+  },
+  TRUST_ANCHOR: {
+    name: 'Trust Anchor',
+    emoji: '🏆',
+    emojiDensity: 'MEDIUM',
+    formality: 'WARM',
+    ctaStyle: 'SOFT',
+    useScarcity: false,
+    greeting: 'Assalamu Alaikum! 😊',
+    color: '#5b21b6', bg: '#faf5ff',
+    desc: 'Leads with social proof and guarantees. Builds credibility before asking for commitment.',
+  },
+  WARM_CASUAL: {
+    name: 'Warm & Friendly',
+    emoji: '😊',
+    emojiDensity: 'MEDIUM',
+    formality: 'CASUAL',
+    ctaStyle: 'QUESTION',
+    useScarcity: false,
+    greeting: 'Assalamu Alaikum! 😊',
+    color: '#065f46', bg: '#ecfdf5',
+    desc: 'Friendly, conversational. No pressure. Invites dialogue and builds rapport.',
+  },
+};
+
+const selectTone = (activeState, scoreCard, hesitations) => {
+  const { friction, trust_deficit, purchase_intent, urgency } = scoreCard;
+
+  // RULE 1: Complaint → always EMPATHETIC
+  if (activeState === 'COMPLAINT') return { ...TONE_PROFILES.EMPATHETIC_DEEP, key: 'EMPATHETIC_DEEP', ruleTriggered: 'R1: COMPLAINT state → Empathetic tone (safety rule, no exceptions)' };
+
+  // RULE 2: High trust deficit → TRUST_ANCHOR (even before friction)
+  if (trust_deficit >= 50 && activeState === 'TRUST_BUILDING') return { ...TONE_PROFILES.TRUST_ANCHOR, key: 'TRUST_ANCHOR', ruleTriggered: 'R2: trust_deficit ≥ 50 → Trust Anchor tone' };
+
+  // RULE 3: Price negotiation → ASSERTIVE_VALUE (hold price, don't concede)
+  if (activeState === 'NEGOTIATING' || hesitations.includes('price_hesitation')) return { ...TONE_PROFILES.ASSERTIVE_VALUE, key: 'ASSERTIVE_VALUE', ruleTriggered: 'R3: Negotiation state or price_hesitation → Assertive Value tone' };
+
+  // RULE 4: High friction + high trust_deficit → EMPATHETIC even if not complaint
+  if (friction >= 50 && trust_deficit >= 40) return { ...TONE_PROFILES.EMPATHETIC_DEEP, key: 'EMPATHETIC_DEEP', ruleTriggered: `R4: friction=${friction} ≥ 50 AND trust_deficit=${trust_deficit} ≥ 40 → Empathetic tone` };
+
+  // RULE 5: Size/delivery → INFORMATIVE
+  if (activeState === 'SIZE_ISSUE' || activeState === 'DELIVERY_INQUIRY') return { ...TONE_PROFILES.INFORMATIVE_GUIDE, key: 'INFORMATIVE_GUIDE', ruleTriggered: 'R5: SIZE_ISSUE or DELIVERY_INQUIRY → Informative Guide tone' };
+
+  // RULE 6: READY or HIGH_INTENT with low friction → URGENT_CLOSE
+  if ((activeState === 'READY' || activeState === 'HIGH_INTENT') && friction < 35) return { ...TONE_PROFILES.URGENT_CLOSE, key: 'URGENT_CLOSE', ruleTriggered: `R6: ${activeState} + friction=${friction} < 35 → Urgent Close tone` };
+
+  // RULE 7: HIGH_INTENT with medium friction → softer close
+  if (activeState === 'HIGH_INTENT' && friction >= 35) return { ...TONE_PROFILES.ASSERTIVE_VALUE, key: 'ASSERTIVE_VALUE', ruleTriggered: `R7: HIGH_INTENT + friction=${friction} ≥ 35 → Assertive (handle objection then close)` };
+
+  // RULE 8: CHECKING or CURIOUS → WARM_CASUAL
+  if (activeState === 'CHECKING' || activeState === 'CURIOUS') return { ...TONE_PROFILES.WARM_CASUAL, key: 'WARM_CASUAL', ruleTriggered: 'R8: CHECKING / CURIOUS → Warm & Friendly tone' };
+
+  // DEFAULT
+  return { ...TONE_PROFILES.WARM_CASUAL, key: 'WARM_CASUAL', ruleTriggered: 'DEFAULT: No strong tone signal → Warm & Friendly' };
+};
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 7: DECISION ORCHESTRATOR
+//  Single source of truth. All layers feed IN. One OutputDirective comes OUT.
+//  generateReply() reads ONLY from OutputDirective — nothing else.
+// ───────────────────────────────────────────────────────────────
+
+/*
+  OutputDirective structure:
+  {
+    state, toneKey, toneName, toneEmoji, toneColor, toneBg,
+    greeting,
+    content: {
+      product, price, negotiation, availabilityScarcity,
+      sizeChart, delivery, dispatchUrgency, trustIssue,
+      riskBlock, socialProof, guarantee, genericScarcity, cod,
+    },
+    cta: 'DIRECT_READY' | 'DIRECT_HIGH' | 'DIRECT_GENERIC' | 'SOFT_SIZE'
+        | 'SOFT_NEGOTIATION' | 'SOFT_GENERIC' | 'QUESTION' | 'NONE',
+    log: [{ step, layer, icon, action, changes }]
+  }
+
+  Merge order (later steps WIN):
+    1. BEHAVIOR_BASE  — defaults from FSM state
+    2. TONE_OVERRIDE  — tone suppresses/enables specific blocks
+    3. CONFLICT_GATE  — conflict rules force hard overrides
+    4. SCORE_GATE     — score thresholds adjust switches
+    5. INTENT_INJECT  — explicit intents enable content blocks
+    6. HESITATION_INJ — hesitations enable specific blocks
+    7. FINAL_LOCK     — safety pass (complaint always clears CTA/scarcity)
+*/
+
+const orchestrate = ({ state, toneProfile, behaviorProfile, conflicts, scoreCard, intents, hesitations, product, color, size, location, entityExists }) => {
+  const log = [];
+  const logChange = (step, layer, icon, action, changes) => {
+    log.push({ step, layer, icon, action, changes: { ...changes } });
+  };
+
+  // ── STEP 1: BEHAVIOR_BASE ──────────────────────────────────────
+  const d = {
+    state,
+    toneKey:   toneProfile.key,
+    toneName:  toneProfile.name,
+    toneEmoji: toneProfile.emoji,
+    toneColor: toneProfile.color,
+    toneBg:    toneProfile.bg,
+    greeting:  toneProfile.greeting,
+    content: {
+      product:              entityExists && !!product,
+      price:                false,
+      negotiation:          false,
+      availabilityScarcity: null,
+      sizeChart:            behaviorProfile.sizeHelp,
+      delivery:             behaviorProfile.deliveryInfo,
+      dispatchUrgency:      false,
+      trustIssue:           false,
+      riskBlock:            false,
+      socialProof:          behaviorProfile.socialProof,
+      guarantee:            behaviorProfile.guarantee,
+      genericScarcity:      behaviorProfile.scarcity,
+      cod:                  true,
+    },
+    cta: behaviorProfile.ctaIntensity === 'HARD'
+      ? (state === 'READY' ? 'DIRECT_READY' : 'DIRECT_HIGH')
+      : behaviorProfile.ctaIntensity === 'MEDIUM' ? 'SOFT_GENERIC'
+      : behaviorProfile.ctaIntensity === 'SOFT'   ? 'SOFT_GENERIC'
+      : 'NONE',
+  };
+  logChange(1, 'BEHAVIOR_BASE', '🗺️', `Base from ${state}`,
+    { socialProof: d.content.socialProof, guarantee: d.content.guarantee, genericScarcity: d.content.genericScarcity, cta: d.cta });
+
+  // ── STEP 2: TONE_OVERRIDE ─────────────────────────────────────
+  const toneChanges = {};
+  if (!toneProfile.useScarcity) {
+    d.content.genericScarcity = false;
+    d.content.dispatchUrgency  = false;
+    // don't override availabilityScarcity here — intent step will set it correctly
+    toneChanges.genericScarcity = false; toneChanges.dispatchUrgency = false;
+  }
+  if (toneProfile.ctaStyle === 'SOFT') {
+    if (d.cta === 'DIRECT_READY' || d.cta === 'DIRECT_HIGH' || d.cta === 'DIRECT_GENERIC') {
+      d.cta = state === 'SIZE_ISSUE'        ? 'SOFT_SIZE'
+            : state === 'NEGOTIATING'       ? 'SOFT_NEGOTIATION'
+            : 'SOFT_GENERIC';
+      toneChanges.cta = d.cta;
+    }
+  } else if (toneProfile.ctaStyle === 'QUESTION') {
+    d.cta = 'QUESTION'; toneChanges.cta = 'QUESTION';
+  } else if (toneProfile.ctaStyle === 'NONE') {
+    d.cta = 'NONE'; toneChanges.cta = 'NONE';
+  } else if (toneProfile.ctaStyle === 'DIRECT') {
+    if (state === 'READY') { d.cta = 'DIRECT_READY'; toneChanges.cta = 'DIRECT_READY'; }
+    else if (state === 'HIGH_INTENT') { d.cta = 'DIRECT_HIGH'; toneChanges.cta = 'DIRECT_HIGH'; }
+    else { d.cta = 'DIRECT_GENERIC'; toneChanges.cta = 'DIRECT_GENERIC'; }
+  }
+  if (Object.keys(toneChanges).length)
+    logChange(2, 'TONE_OVERRIDE', '🎨', `${toneProfile.name} applied`, toneChanges);
+
+  // ── STEP 3: CONFLICT_GATE ─────────────────────────────────────
+  for (const c of conflicts) {
+    if (c.id === 'COMPLAINT_VS_ORDER') {
+      d.content.genericScarcity = false; d.content.dispatchUrgency = false;
+      d.cta = 'NONE';
+      logChange(3, 'CONFLICT_GATE', '⚔️', `${c.id}: CTA=NONE, scarcity cleared`, { cta: 'NONE', genericScarcity: false });
+    }
+    if (c.id === 'TRUST_VS_URGENCY') {
+      d.content.genericScarcity = false; d.content.dispatchUrgency = false; d.content.availabilityScarcity = null;
+      logChange(3, 'CONFLICT_GATE', '⚔️', `${c.id}: urgency suppressed (trust deficit active)`, { genericScarcity: false, dispatchUrgency: false, availabilityScarcity: null });
+    }
+    if (c.id === 'NEGOTIATION_VS_CLOSE') {
+      if (d.cta === 'DIRECT_READY' || d.cta === 'DIRECT_HIGH' || d.cta === 'DIRECT_GENERIC') {
+        d.cta = 'SOFT_NEGOTIATION';
+        logChange(3, 'CONFLICT_GATE', '⚔️', `${c.id}: hard CTA → SOFT_NEGOTIATION`, { cta: 'SOFT_NEGOTIATION' });
+      }
+    }
+    if (c.id === 'SIZE_VS_READY') {
+      if (d.cta === 'DIRECT_READY') { d.cta = 'SOFT_SIZE'; logChange(3, 'CONFLICT_GATE', '⚔️', `${c.id}: hard close → SOFT_SIZE`, { cta: 'SOFT_SIZE' }); }
+    }
+  }
+
+  // ── STEP 4: SCORE_GATE ────────────────────────────────────────
+  const scoreChanges = {};
+  if (scoreCard.urgency < 25 && d.content.dispatchUrgency) {
+    d.content.dispatchUrgency = false;
+    scoreChanges.dispatchUrgency = `false (urgency=${scoreCard.urgency} < 25)`;
+  }
+  if (scoreCard.trust_deficit >= 60 && d.content.genericScarcity) {
+    d.content.genericScarcity = false;
+    scoreChanges.genericScarcity = `false (trust_deficit=${scoreCard.trust_deficit} ≥ 60, scarcity backfires)`;
+  }
+  if (scoreCard.friction >= 70 && (d.cta === 'DIRECT_READY' || d.cta === 'DIRECT_HIGH')) {
+    d.cta = 'SOFT_GENERIC';
+    scoreChanges.cta = `SOFT_GENERIC (friction=${scoreCard.friction} ≥ 70, hard close into high friction fails)`;
+  }
+  if (Object.keys(scoreChanges).length)
+    logChange(4, 'SCORE_GATE', '📊', `Score thresholds applied`, scoreChanges);
+
+  // ── STEP 5: INTENT_INJECT ─────────────────────────────────────
+  const intentChanges = {};
+  if (intents.includes('price'))    { d.content.price = true; intentChanges.price = true; }
+  if (intents.includes('delivery') || behaviorProfile.deliveryInfo) {
+    d.content.delivery = true;
+    if (toneProfile.useScarcity && !conflicts.some(c => c.id === 'TRUST_VS_URGENCY')) {
+      d.content.dispatchUrgency = true;
+    }
+    intentChanges.delivery = true;
+  }
+  if (intents.includes('availability') && !intents.includes('order')) {
+    d.content.availabilityScarcity = toneProfile.useScarcity && !conflicts.some(c => c.id === 'TRUST_VS_URGENCY');
+    intentChanges.availability = true;
+  }
+  if ((state === 'NEGOTIATING' || hesitations.includes('price_hesitation'))) {
+    d.content.negotiation = true; intentChanges.negotiation = true;
+  }
+  if (Object.keys(intentChanges).length)
+    logChange(5, 'INTENT_INJECT', '🎯', `Intent signals injected`, intentChanges);
+
+  // ── STEP 6: HESITATION_INJECT ─────────────────────────────────
+  const hesChanges = {};
+  if (hesitations.includes('trust_issue'))     { d.content.trustIssue = true;  hesChanges.trustIssue = true; }
+  if (hesitations.includes('risk_hesitation')) { d.content.riskBlock  = true;  hesChanges.riskBlock  = true; }
+  if (Object.keys(hesChanges).length)
+    logChange(6, 'HESITATION_INJ', '🚧', `Hesitation blocks injected`, hesChanges);
+
+  // ── STEP 7: FINAL_LOCK (safety pass) ──────────────────────────
+  if (state === 'COMPLAINT') {
+    d.content.genericScarcity = false; d.content.dispatchUrgency = false;
+    d.content.availabilityScarcity = false; d.content.cod = false;
+    d.cta = 'NONE';
+    logChange(7, 'FINAL_LOCK', '🔒', `COMPLAINT: all scarcity/urgency/CTA cleared`, { scarcity: false, cod: false, cta: 'NONE' });
+  }
+
+  // ── v4 ENTITY GATE (FINAL safety) ────────────────────────────
+  // "No entity, no order." — Inquiry Mode blocks all order-level CTAs
+  if (!entityExists) {
+    d.content.genericScarcity = false;
+    d.content.dispatchUrgency = false;
+    d.content.availabilityScarcity = null;
+    d.content.cod = false;
+    // Only informational CTA allowed — no order confirmation push
+    if (['DIRECT_READY', 'DIRECT_HIGH', 'DIRECT_GENERIC', 'SOFT_NEGOTIATION', 'SOFT_SIZE'].includes(d.cta)) {
+      d.cta = 'QUESTION';
+    }
+    d.inquiryMode = true;
+    logChange(7, 'FINAL_LOCK', '🧩', `INQUIRY MODE: no entity — order CTA cleared, scarcity suppressed`, { entityExists: false, cta: d.cta, scarcity: false, cod: false });
+  } else {
+    d.inquiryMode = false;
+  }
+
+  logChange(7, 'FINAL_LOCK', '✅', `OutputDirective sealed`, { state: d.state, toneKey: d.toneKey, cta: d.cta, inquiryMode: d.inquiryMode });
+
+  return { directive: d, log };
+};
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 8: REPLY GENERATOR
+//  Reads ONLY from OutputDirective — no other inputs checked.
+// ───────────────────────────────────────────────────────────────
+
+const generateReply = (directive, product, color, size, location) => {
+  const d = directive;
+  const blocks = [];
+  const colorPart = color ? ` (${color.charAt(0).toUpperCase() + color.slice(1)})` : '';
+  const sizePart  = size  ? ` — Size: ${size}` : '';
+
+  blocks.push(d.greeting);
+
+  // COMPLAINT short-circuit
+  if (d.state === 'COMPLAINT') {
+    blocks.push('Apnar sathe je problem hoyeche, tar jonno ami khub dukkhito 🙏');
+    blocks.push('Apnar order number ba phone number share korun — ami ekhoni check korchi');
+    blocks.push('30 minute er moddhe apnar jonno solution debo InshaAllah ✅');
+    return blocks.join('\n\n');
+  }
+
+  // v4 INQUIRY MODE short-circuit — no entity, only informational reply
+  if (d.inquiryMode) {
+    if (d.content.delivery || d.state === 'DELIVERY_INQUIRY') {
+      if (location && location.toLowerCase() === 'dhaka')
+        blocks.push('🚚 Dhaka delivery: 1–2 business day');
+      else if (location)
+        blocks.push(`🚚 ${location} delivery: 3–5 business day`);
+      else
+        blocks.push('🚚 Delivery time:\n📍 Dhaka → 1–2 din\n📍 Outside Dhaka → 3–5 din');
+    }
+    if (d.content.price || d.state === 'CURIOUS') {
+      blocks.push('Ei product er price ৳[PRICE] only 👍\n💡 (Seller: actual price fill in korben)');
+    }
+    if (d.state === 'CHECKING') {
+      blocks.push('Ha, ekhon stock-e available ache ✅');
+    }
+    blocks.push('Kono specific product er jonno info chai? Product er naam janale thik thak help korte parbo 😊');
+    return blocks.join('\n\n');
+  }
+
+  if (d.content.product)
+    blocks.push(`${product}${colorPart}${sizePart} — ekhon stock-e available ache ✅`);
+
+  if (d.content.socialProof)
+    blocks.push('🏆 Amar kache onek satisfied customer ache — 500+ orders successfully delivered. Review screenshot pathiye dite parbo 👍');
+
+  if (d.content.guarantee)
+    blocks.push('✅ 100% original product guarantee — satisfied na hole 3 din er moddhe return/exchange dibo free of cost');
+
+  if (d.content.price)
+    blocks.push('Ei product er price ৳[PRICE] only 👍\n💡 (Seller: actual price fill in korben)');
+
+  if (d.content.negotiation)
+    blocks.push(d.toneKey === 'ASSERTIVE_VALUE'
+      ? 'Price ta already market-er best — ei quality-te aro kom possible na 🔥\nStock o limited, aajkei nile ato price paben — wait korle nahoy paaben na 📦'
+      : 'Price ta already best price — discount dewa possible na, sorry 🙏');
+
+  if (d.content.availabilityScarcity === true)
+    blocks.push('Ha, ekhon stock-e available ache! Kintu limited quantity — hold korte chai? 🔥');
+  else if (d.content.availabilityScarcity === false)
+    blocks.push('Ha, ekhon available ache ✅');
+  // null = intent not detected, skip block entirely
+
+  if (d.content.sizeChart)
+    blocks.push('📏 Size chart:\nS = 36" | M = 38" | L = 40" | XL = 42" | XXL = 44"\n\nApnar height/weight share korun — ami sothik size suggest korbo 👍\n🔄 Free exchange — delivery er 3 din er moddhe, kono charge nai');
+
+  if (d.content.delivery) {
+    if (location && location.toLowerCase() === 'dhaka')
+      blocks.push('🚚 Dhaka delivery: 1–2 business day');
+    else if (location)
+      blocks.push(`🚚 ${location} delivery: 3–5 business day`);
+    else
+      blocks.push('🚚 Delivery time:\n📍 Dhaka → 1–2 din\n📍 Outside Dhaka → 3–5 din');
+    if (d.content.dispatchUrgency)
+      blocks.push('Aajke confirm korle same-day dispatch dibo InshaAllah 🚀');
+  }
+
+  if (d.content.trustIssue)
+    blocks.push('Quality niye tension niben na — 100% original product. Amar 500+ happy customer ache 👍 Review pathabo?');
+
+  if (d.content.riskBlock)
+    blocks.push('Return/exchange policy ache — delivery er 3 din er moddhe kono problem hole free exchange dibo ✅ Risk নেই!');
+
+  if (d.content.cod)
+    blocks.push('💚 Cash on Delivery (COD) available — kono advance payment lagbe na');
+
+  if (d.content.genericScarcity)
+    blocks.push('⚡ Limited stock — order confirm na korle hold kora mushkil hobe!');
+
+  // CTA — reads ONE switch, no conditionals on other sources
+  switch (d.cta) {
+    case 'DIRECT_READY':
+      blocks.push('🔥 EKHONI confirm korun!\n\n✅ Full name + full address + phone number din\nAmi RIGHT NOW process kore same-day dispatch dibo InshaAllah! 🚀🚀'); break;
+    case 'DIRECT_HIGH':
+      blocks.push('✅ Order confirm korte full address + phone number din — ekhoni hold kore dichi!\nAajke confirm korle same-day dispatch guaranteed 🚀'); break;
+    case 'DIRECT_GENERIC':
+      blocks.push('✅ Apni neben? Address + phone number share korun — ekhoni process korchi 🚀'); break;
+    case 'SOFT_SIZE':
+      blocks.push('📦 Size confirm hole address + phone share korun — process korbo 😊'); break;
+    case 'SOFT_NEGOTIATION':
+      blocks.push('Apni ki neben? Janaben — best service debo InshaAllah 👍'); break;
+    case 'SOFT_GENERIC':
+      blocks.push('Apni neben? Janaben — help korte ready achi 👍'); break;
+    case 'QUESTION':
+      blocks.push('Apnar ki kono question ache? Jante parle help korbo 😊'); break;
+    case 'NONE': break;
+  }
+
+  return blocks.join('\n\n');
+};
+
+// ───────────────────────────────────────────────────────────────
+//  MODULE 8: NEXT ACTION ENGINE (Behavior-Driven)
+// ───────────────────────────────────────────────────────────────
+
+const generateNextAction = (activeState, behaviorProfile, intents, hesitations, scoreCard) => {
+  const steps = [];
+  const s = FSM_STATES[activeState];
+
+  if (activeState === 'COMPLAINT') {
+    steps.push('Apologize first — empathy before any explanation, no excuses ever');
+    steps.push('Acknowledge their specific issue (product defect / wrong item / delay)');
+    steps.push('Ask for order ID or phone number to investigate');
+    steps.push('Commit to resolution within 30 minutes ⏱️');
+  } else if (activeState === 'TRUST_BUILDING') {
+    steps.push('Share social proof — review count, delivery screenshot, or customer testimonials');
+    steps.push('State the quality guarantee clearly and without hesitation');
+    steps.push(`trust_deficit = ${scoreCard.trust_deficit}/100 — do NOT push close until trust is built`);
+    steps.push('Soft CTA only: "Apnar kono question thakle janaben" 👍');
+  } else if (activeState === 'NEGOTIATING') {
+    steps.push('HOLD the price — do not offer a discount, it signals desperation');
+    steps.push('Justify value: quality, original product, post-sale support');
+    steps.push('Use scarcity: "Limited stock — wait korle nahoy paaben na 📦"');
+    steps.push(`friction = ${scoreCard.friction}/100 — address hesitation but maintain value position`);
+  } else if (activeState === 'SIZE_ISSUE') {
+    steps.push('Give size chart immediately: S=36" | M=38" | L=40" | XL=42" | XXL=44"');
+    steps.push('Ask for height + weight to recommend the right size');
+    steps.push('Reassure free exchange within 3 days — removes risk perception');
+    steps.push('Once size is clear, immediately push to confirm order');
+  } else if (activeState === 'READY') {
+    steps.push('Ask for full name, phone number & delivery address NOW');
+    steps.push('Confirm product variant — color and size if not already specified');
+    steps.push('Confirm COD — no advance needed, zero friction');
+    steps.push('Create urgency: "Aajke confirm korle same-day dispatch" 🚀');
+  } else if (activeState === 'HIGH_INTENT') {
+    steps.push('Answer any pending question in one clear line');
+    if (behaviorProfile.scarcity) steps.push('Add scarcity: "Limited stock — aajke confirm korle hold kori"');
+    steps.push('Ask for address + phone to lock in the order');
+    steps.push(`purchase_intent = ${scoreCard.purchase_intent}/100 — one push should convert`);
+  } else if (activeState === 'DELIVERY_INQUIRY') {
+    steps.push('State clearly: Dhaka → 1–2 days, Outside Dhaka → 3–5 days');
+    steps.push('Mention same-day dispatch if confirmed today');
+    steps.push('Reassure COD — no advance payment');
+    steps.push('Push to confirm order immediately after answering delivery question');
+  } else if (activeState === 'CHECKING') {
+    steps.push('Confirm product is in stock ✅ immediately');
+    steps.push('Add scarcity: "Limited quantity — hold korte chai?"');
+    steps.push('Ask what size or variant they need to move toward order');
+  } else if (activeState === 'CURIOUS') {
+    steps.push('Answer their price / feature question clearly and briefly');
+    steps.push('Add value statement: "Quality guaranteed, 100% original product"');
+    steps.push('End with a soft closing nudge: "Apni neben? Confirm kore din" 👍');
+  } else {
+    steps.push('Reply warmly and ask what they are looking for');
+    steps.push('Identify buying intent with one focused open question');
+  }
+
+  // Cross-state delivery add-on
+  if (intents.includes('delivery') && activeState !== 'DELIVERY_INQUIRY') {
+    steps.push('Also state: Dhaka 1–2 days · Outside Dhaka 3–5 days 🚚');
+  }
+
+  return { headerEmoji: s.emoji, headerLabel: s.label, title: s.desc, steps };
+};
+
+// ───────────────────────────────────────────────────────────────
+//  ORDER ID
+// ───────────────────────────────────────────────────────────────
+const genOrderId = () => {
+  const d = new Date();
+  return '#BD-' + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0') + '-' + Math.floor(Math.random()*900+100);
+};
+
+// ───────────────────────────────────────────────────────────────
+//  RENDER
+// ───────────────────────────────────────────────────────────────
+const renderUI = (data) => {
+  const {
+    intents, hesitations, activeState, fsmResult, scoreCard,
+    conflicts, toneProfile, behaviorProfile, directive, orchLog,
+    actionConf, product, color, signals, qty, payment, size, location, reply
+  } = data;
+
+  const s = FSM_STATES[activeState];
+
+  // ── Order ID + pill ──
+  document.getElementById('orderId').textContent = genOrderId();
+  const pill = document.getElementById('statusPill');
+  pill.textContent = s.emoji + ' ' + s.label;
+  pill.style.background = s.stageBg;
+  pill.style.color = s.stageColor;
+
+  // ── Fields ──
+  // v4: Show "Not specified — Inquiry Mode" when no entity exists
+  document.getElementById('outProduct').textContent = product || '—';
+  if (!data.entityExists) {
+    document.getElementById('outProduct').innerHTML =
+      '<span class="text-gray-400 font-medium">Not specified</span> ' +
+      '<span class="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full ml-1" style="background:#fefce8;color:#854d0e;">🧩 Inquiry Mode</span>';
+  }
+  document.getElementById('outQty').textContent = qty + ' piece' + (qty > 1 ? 's' : '');
+  document.getElementById('outPayment').textContent = payment;
+
+  const show = (id, val, setText) => {
+    const el = document.getElementById(id);
+    if (val) { el.classList.remove('hidden'); if (setText) setText(); }
+    else el.classList.add('hidden');
+  };
+  show('colorField', color, () => document.getElementById('outColor').textContent = color.charAt(0).toUpperCase() + color.slice(1));
+  show('sizeField',  size,  () => document.getElementById('outSize').textContent = size);
+  show('locationField', location, () => document.getElementById('outLocation').textContent = location);
+
+  // Product signals
+  document.getElementById('productSignals').innerHTML = signals.map(sg =>
+    `<span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-600">${sg}</span>`
+  ).join('');
+
+  // Intent badges
+  const keys = intents[0] === 'unknown' ? ['unknown'] : intents;
+  document.getElementById('outIntent').innerHTML = keys.map(k => {
+    const m = INTENT_META[k] || INTENT_META.unknown;
+    return `<span class="badge" style="background:${m.bg};color:${m.color};">${m.label}</span>`;
+  }).join('');
+
+  document.getElementById('confBar').style.width = scoreCard.confidence + '%';
+  document.getElementById('confLabel').textContent = scoreCard.confidence + '% confidence · ' + keys.length + ' signal' + (keys.length > 1 ? 's' : '') + ' detected';
+
+  // Hesitations
+  const hf = document.getElementById('hesitationField');
+  if (hesitations.length > 0) {
+    hf.classList.remove('hidden');
+    document.getElementById('outHesitation').innerHTML = hesitations.map(h => {
+      const hm = HESITATION_META[h] || { label: h, color: '#374151', bg: '#f3f4f6' };
+      return `<span class="badge" style="background:${hm.bg};color:${hm.color};" title="${hm.desc}">${hm.label}</span>`;
+    }).join('');
+  } else {
+    hf.classList.add('hidden');
+  }
+
+  // ── ENGINE TRACE ──
+
+  // FSM Path
+  const pathEl = document.getElementById('fsmPath');
+  const matched = fsmResult.transitionLog.filter(t => t.step !== 'IDLE');
+  let pathHtml = `<span class="fsm-node" style="background:#f1f5f9;color:#64748b;border-color:#cbd5e1;">IDLE</span>`;
+  for (const t of matched) {
+    const stateInfo = FSM_STATES[t.step];
+    if (t.matched) {
+      pathHtml += `<span class="fsm-arrow">→</span>`;
+      pathHtml += `<span class="fsm-node" style="background:${stateInfo?.nodeColor || '#e5e7eb'};color:${stateInfo?.nodeText || '#374151'};border-color:${stateInfo?.stageBorder || '#e5e7eb'};">${t.step} ✓</span>`;
+      break;
+    }
+  }
+  pathEl.innerHTML = pathHtml;
+  document.getElementById('fsmActiveState').innerHTML =
+    `<span class="font-mono text-gray-400">active_state</span> = <span class="font-mono font-bold" style="color:${s.stageColor};">"${activeState}"</span> · <span class="text-gray-400">${s.desc}</span>`;
+
+  // Score Dimensions
+  const dimColors = {
+    purchase_intent: { fill:'#4f46e5', label:'Purchase Intent', desc:'How close to buying' },
+    friction:        { fill:'#ef4444', label:'Friction',         desc:'Resistance / hesitation' },
+    urgency:         { fill:'#f97316', label:'Urgency',          desc:'Time pressure detected' },
+    trust_deficit:   { fill:'#8b5cf6', label:'Trust Deficit',    desc:'Credibility gap' },
+    complexity:      { fill:'#06b6d4', label:'Complexity',       desc:'Signal density / ambiguity' },
+  };
+  document.getElementById('scoreDims').innerHTML = Object.entries(dimColors).map(([key, meta]) => {
+    const val = scoreCard[key] || 0;
+    return `
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <span class="dim-label text-gray-600">${meta.label}</span>
+          <span class="dim-label font-bold" style="color:${meta.fill};">${val}/100</span>
+        </div>
+        <div class="score-bar"><div class="score-fill" style="width:${val}%;background:${meta.fill};"></div></div>
+        <div class="dim-label text-gray-400 mt-0.5">${meta.desc}</div>
+      </div>`;
+  }).join('');
+
+  // Conflict Resolver
+  document.getElementById('conflictCount').textContent = conflicts.length + ' conflict' + (conflicts.length !== 1 ? 's' : '');
+  if (conflicts.length === 0) {
+    document.getElementById('conflictLog').innerHTML = `<div class="text-xs text-gray-400 font-medium py-1">✅ No signal conflicts detected — clean signal path</div>`;
+  } else {
+    document.getElementById('conflictLog').innerHTML = conflicts.map(c => `
+      <div class="conflict-row bg-rose-50 rounded-lg px-3 py-2">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="text-xs font-black text-rose-600 font-mono">${c.id}</span>
+        </div>
+        <div class="text-xs text-gray-600 mb-1">
+          <span class="font-bold text-rose-600">${c.winner}</span> wins over <span class="line-through text-gray-400">${c.loser}</span>
+        </div>
+        <div class="text-xs text-gray-500 leading-relaxed">${c.reason}</div>
+      </div>`).join('');
+  }
+
+  // Orchestration Log
+  const layerColors = {
+    BEHAVIOR_BASE:   { bg: '#f0fdf4', border: '#bbf7d0', text: '#166534' },
+    TONE_OVERRIDE:   { bg: '#fdf4ff', border: '#e9d5ff', text: '#6b21a8' },
+    CONFLICT_GATE:   { bg: '#fff1f2', border: '#fecdd3', text: '#9f1239' },
+    SCORE_GATE:      { bg: '#fff7ed', border: '#fed7aa', text: '#9a3412' },
+    INTENT_INJECT:   { bg: '#eff6ff', border: '#bfdbfe', text: '#1e40af' },
+    HESITATION_INJ:  { bg: '#fefce8', border: '#fef08a', text: '#854d0e' },
+    FINAL_LOCK:      { bg: '#f8fafc', border: '#cbd5e1', text: '#334155' },
+  };
+  document.getElementById('orchLog').innerHTML = orchLog.map(entry => {
+    const c = layerColors[entry.layer] || layerColors.FINAL_LOCK;
+    const changesStr = Object.entries(entry.changes)
+      .map(([k, v]) => `<span class="font-mono" style="color:${c.text};">${k}</span><span class="text-gray-400"> → </span><span class="font-bold font-mono" style="color:${c.text};">${JSON.stringify(v)}</span>`)
+      .join('<span class="text-gray-300"> · </span>');
+    return `
+      <div class="rounded-lg px-3 py-2 border" style="background:${c.bg};border-color:${c.border};">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="text-base leading-none">${entry.icon}</span>
+          <span class="text-xs font-black font-mono" style="color:${c.text};">STEP ${entry.step}: ${entry.layer}</span>
+        </div>
+        <div class="text-xs font-medium text-gray-600 mb-1">${entry.action}</div>
+        ${Object.keys(entry.changes).length ? `<div class="text-xs leading-relaxed">${changesStr}</div>` : ''}
+      </div>`;
+  }).join('');
+
+  // Directive Summary — final state of all content switches
+  const dir = directive;
+  const onOff = v => v ? '<span style="color:#16a34a;">ON</span>' : '<span style="color:#dc2626;">OFF</span>';
+  document.getElementById('directiveSummary').innerHTML =
+    `state: <b>${dir.state}</b>  ·  tone: <b>${dir.toneKey}</b>  ·  cta: <b style="color:#4f46e5;">${dir.cta}</b>\n` +
+    `─────────────────────────────────────\n` +
+    Object.entries(dir.content).map(([k, v]) =>
+      `${k.padEnd(22)} ${onOff(v)}`
+    ).join('\n');
+
+  // Tone Controller
+  const tp = toneProfile;
+  document.getElementById('tonePills').innerHTML = `
+    <span class="tone-pill font-bold" style="background:${tp.bg};color:${tp.color};">${tp.emoji} ${tp.name}</span>
+    <span class="tone-pill" style="background:#f1f5f9;color:#475569;">📝 ${tp.formality}</span>
+    <span class="tone-pill" style="background:#f1f5f9;color:#475569;">✨ Emoji: ${tp.emojiDensity}</span>
+    <span class="tone-pill" style="background:#f1f5f9;color:#475569;">📣 CTA: ${tp.ctaStyle}</span>
+    <span class="tone-pill" style="background:#f1f5f9;color:#475569;">⚡ Scarcity: ${tp.useScarcity ? 'ON' : 'OFF'}</span>
+  `;
+  document.getElementById('toneReason').innerHTML = `<span class="font-mono text-xs text-indigo-600">${tp.ruleTriggered}</span><br><span class="text-gray-500 text-xs">${tp.desc}</span>`;
+
+  // Tone Diff — what this tone adds vs suppresses (proof of real differentiation)
+  const TONE_DIFFS = {
+    URGENT_CLOSE:     { adds: ['🔥 Hard double-CTA', '⚡ Generic scarcity', '🚀 Same-day dispatch urgency'], suppresses: ['Social proof block', 'Value justification', 'Question-style CTA'] },
+    EMPATHETIC_DEEP:  { adds: ['🙏 Empathy opener', '⏱️ Resolution commitment'], suppresses: ['ALL CTAs suppressed', '⚡ ALL scarcity removed', 'Urgency language', 'COD push line'] },
+    ASSERTIVE_VALUE:  { adds: ['🛡️ Value-hold language', '📦 Contextual scarcity (in-block only)', '🏆 Social proof'], suppresses: ['❌ Generic "Limited stock" line', '❌ Hard close CTA', '❌ "EKHONI confirm" language'] },
+    TRUST_ANCHOR:     { adds: ['🏆 Social proof (500+ orders)', '✅ Guarantee block', '🛡️ Value justification'], suppresses: ['⚡ All generic scarcity', 'Hard CTA', 'Urgency push language'] },
+    INFORMATIVE_GUIDE:{ adds: ['📋 Structured delivery info', '📏 Size chart if needed'], suppresses: ['⚡ Generic scarcity', 'Hard CTA', 'Social proof block'] },
+    WARM_CASUAL:      { adds: ['😊 Friendly question CTA', 'Open dialogue invite'], suppresses: ['⚡ All scarcity', 'Hard close', 'Value justification'] },
+  };
+  const diff = TONE_DIFFS[tp.key] || { adds: [], suppresses: [] };
+  document.getElementById('toneDiff').innerHTML = `
+    <div class="bg-emerald-50 rounded-lg px-3 py-2">
+      <div class="text-xs font-bold text-emerald-700 mb-1.5">✅ Added by tone</div>
+      ${diff.adds.map(a => `<div class="text-xs text-emerald-600 leading-relaxed">• ${a}</div>`).join('')}
+    </div>
+    <div class="bg-rose-50 rounded-lg px-3 py-2">
+      <div class="text-xs font-bold text-rose-700 mb-1.5">🚫 Suppressed by tone</div>
+      ${diff.suppresses.map(s => `<div class="text-xs text-rose-500 leading-relaxed">• ${s}</div>`).join('')}
+    </div>`;
+
+  // Reply tone badge
+  const replyBadge = document.getElementById('replyToneBadge');
+  replyBadge.textContent = tp.emoji + ' ' + tp.name;
+  replyBadge.style.background = tp.bg;
+  replyBadge.style.color = tp.color;
+
+  // Accent color on reply box
+  document.getElementById('replyAccent').style.borderLeftColor = tp.color || '#6366f1';
+
+  // ── Behavior Pills ──
+  const bp = behaviorProfile;
+  const goalMeta = BEHAVIOR_PILL_META.primaryGoal[bp.primaryGoal] || { label: bp.primaryGoal, color: '#374151', bg: '#f3f4f6' };
+  const ctaMeta  = BEHAVIOR_PILL_META.ctaIntensity[bp.ctaIntensity] || { label: bp.ctaIntensity, color: '#374151', bg: '#f3f4f6' };
+  const extras = [];
+  if (bp.scarcity)   extras.push({ label: '📦 Scarcity ON', color: '#9a3412', bg: '#fff7ed' });
+  if (bp.socialProof) extras.push({ label: '🏆 Social Proof', color: '#4c1d95', bg: '#ede9fe' });
+  if (bp.guarantee)   extras.push({ label: '✅ Guarantee', color: '#065f46', bg: '#d1fae5' });
+  if (bp.valueJustify) extras.push({ label: '🛡️ Value Justification', color: '#78350f', bg: '#fef3c7' });
+  if (bp.sizeHelp)    extras.push({ label: '📏 Size Guide', color: '#5b21b6', bg: '#ede9fe' });
+  if (bp.deliveryInfo) extras.push({ label: '🚚 Delivery Info', color: '#164e63', bg: '#ecfeff' });
+
+  document.getElementById('behaviorPills').innerHTML = [
+    `<span class="badge py-1.5 px-3" style="background:${goalMeta.bg};color:${goalMeta.color};">${goalMeta.label}</span>`,
+    `<span class="badge py-1.5 px-3" style="background:${ctaMeta.bg};color:${ctaMeta.color};">${ctaMeta.label}</span>`,
+    ...extras.map(e => `<span class="badge py-1.5 px-3" style="background:${e.bg};color:${e.color};">${e.label}</span>`)
+  ].join('');
+
+  // ── Stage block ──
+  const sb = document.getElementById('stageBlock');
+  sb.style.background = s.stageBg; sb.style.borderColor = s.stageBorder;
+  document.getElementById('stageIcon').textContent = s.emoji;
+  const sl = document.getElementById('stageLabel');
+  sl.textContent = s.label; sl.style.color = s.stageColor;
+  const sd = document.getElementById('stageDesc');
+  sd.textContent = s.desc; sd.style.color = s.stageColor;
+
+  // ── Action card ──
+  const ac = document.getElementById('actionCard');
+  ac.style.background = s.acBg; ac.style.borderColor = s.acBorder;
+  document.getElementById('actionHeaderEmoji').textContent = actionConf.headerEmoji;
+  const ahl = document.getElementById('actionHeaderLabel');
+  ahl.textContent = actionConf.headerLabel; ahl.style.color = s.acColor;
+  document.getElementById('actionTitle').textContent = actionConf.title;
+  document.getElementById('actionSteps').innerHTML = actionConf.steps.map((step, i) =>
+    `<div class="step-card flex items-start gap-2.5 p-3">
+      <div class="text-xs font-bold w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5" style="background:${s.acBorder};color:${s.acColor};">${i+1}</div>
+      <div class="text-xs font-medium text-gray-700 leading-relaxed">${step}</div>
+    </div>`
+  ).join('');
+
+  // ── Reply ──
+  document.getElementById('outReply').textContent = reply;
+};
+
+// ───────────────────────────────────────────────────────────────
+//  MAIN HANDLER — orchestrates all modules
+// ───────────────────────────────────────────────────────────────
+const handleGenerate = () => {
+  const text = document.getElementById('msgInput').value.trim();
+  if (!text) { showToast('Paste a customer message first'); return; }
+
+  const btn = document.getElementById('generateBtn');
+  btn.disabled = true;
+  btn.innerHTML = `<svg class="spin" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Engine running...`;
+
+  setTimeout(() => {
+    // MODULE 1: Extract signals
+    const intents     = detectIntents(text);
+    const hesitations = detectHesitation(text);
+    const { label: product, color, signals, entityExists } = extractProduct(text);
+    const qty      = extractQuantity(text);
+    const payment  = detectPayment(text);
+    const size     = extractSize(text);
+    const location = detectLocation(text);
+
+    // MODULE 2: Score (v4: entity-aware confidence cap)
+    const scoreCard = computeScores(intents, hesitations, text, entityExists);
+
+    // MODULE 3: FSM (v4: entityExists threaded into signal guards)
+    const fsmSignals = { intents, hesitations, scoreCard, text, entityExists };
+    const fsmResult  = runFSM(fsmSignals);
+    const activeState = fsmResult.state;
+
+    // MODULE 4: Conflict Resolver
+    const conflicts = resolveConflicts(fsmSignals);
+
+    // MODULE 5: Behavior Map
+    const behaviorProfile = getBehaviorProfile(activeState);
+
+    // MODULE 6: Tone Controller
+    const toneProfile = selectTone(activeState, scoreCard, hesitations);
+
+    // MODULE 7: DECISION ORCHESTRATOR — single source of truth (v4: entityExists)
+    const { directive, log: orchLog } = orchestrate({
+      state: activeState, toneProfile, behaviorProfile, conflicts,
+      scoreCard, intents, hesitations, product, color, size, location, entityExists
+    });
+
+    // MODULE 8: REPLY GENERATOR — reads ONLY from directive
+    const reply = generateReply(directive, product, color, size, location);
+
+    // MODULE 9: Next Action
+    const actionConf = generateNextAction(activeState, behaviorProfile, intents, hesitations, scoreCard);
+
+    // RENDER (v4: entityExists passed for UI gate)
+    renderUI({ intents, hesitations, activeState, fsmResult, scoreCard, conflicts, toneProfile, behaviorProfile, directive, orchLog, actionConf, product, color, signals, qty, payment, size, location, reply, entityExists });
+
+    const out = document.getElementById('outputSection');
+    out.classList.remove('hidden');
+    setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Analyze &amp; Close Sale`;
+  }, 320);
+};
+
+// ───────────────────────────────────────────────────────────────
+//  COPY HELPERS
+// ───────────────────────────────────────────────────────────────
+const showToast = (msg) => {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+};
+
+const flashBtn = (id, label) => {
+  const btn = document.getElementById(id);
+  const orig = btn.innerHTML;
+  btn.classList.add('copied');
+  btn.textContent = '✓ ' + label;
+  setTimeout(() => { btn.classList.remove('copied'); btn.innerHTML = orig; }, 2000);
+};
+
+const copyReply = async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById('outReply').textContent);
+    flashBtn('copyReplyBtn', 'Copied!');
+    showToast('Reply copied ✓');
+  } catch { showToast('Copy failed — select text manually'); }
+};
+
+const copyOrder = async () => {
+  const g = id => document.getElementById(id).textContent;
+  const sz = document.getElementById('sizeField').classList.contains('hidden')  ? '' : '\nSize      : ' + g('outSize');
+  const cl = document.getElementById('colorField').classList.contains('hidden') ? '' : '\nColor     : ' + g('outColor');
+  const lc = document.getElementById('locationField').classList.contains('hidden') ? '' : '\nLocation  : ' + g('outLocation');
+  const txt =
+    'ORDER SUMMARY — ' + g('orderId') + '\n' +
+    'Stage     : ' + g('stageLabel') + '\n' +
+    '─'.repeat(34) + '\n' +
+    'Product   : ' + g('outProduct') + cl + '\n' +
+    'Quantity  : ' + g('outQty') + sz + '\n' +
+    'Payment   : ' + g('outPayment') + lc + '\n' +
+    'Intents   : ' + document.getElementById('outIntent').innerText.trim().replace(/\n/g, ', ') + '\n' +
+    '─'.repeat(34) + '\n' +
+    'Generated by Inbox Sales Closer BD v4';
+  try {
+    await navigator.clipboard.writeText(txt);
+    flashBtn('copyOrderBtn', 'Copied!');
+    showToast('Order summary copied ✓');
+  } catch { showToast('Copy failed'); }
+};
+
+const handleReset = () => {
+  document.getElementById('msgInput').value = '';
+  updateCharCount(0);
+  document.getElementById('outputSection').classList.add('hidden');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  setTimeout(() => document.getElementById('msgInput').focus(), 300);
+};
+
+document.getElementById('msgInput').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') handleGenerate();
+});
+</script>
+</body>
+</html>
